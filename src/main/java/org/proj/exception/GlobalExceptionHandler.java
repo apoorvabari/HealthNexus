@@ -10,6 +10,8 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import jakarta.persistence.OptimisticLockException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -97,14 +99,68 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
+    @ExceptionHandler({ ObjectOptimisticLockingFailureException.class, OptimisticLockException.class })
+    public ResponseEntity<Map<String, Object>> handleOptimisticLockingFailure(Exception ex) {
+        logger.warn("Optimistic locking conflict: {}", ex.getMessage());
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("message", "This record was modified by another request. Please refresh and try again.");
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(response);
+    }
+
+    @ExceptionHandler(SlotConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleSlotConflict(SlotConflictException ex) {
+        logger.warn("Slot conflict: {}", ex.getMessage());
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("message", ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : "The requested time slot is already booked or held.");
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(response);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolationException(
             DataIntegrityViolationException ex) {
 
-        logger.warn("Data integrity violation: {}", ex.getMessage());
+        Throwable root = ex.getMostSpecificCause();
+        String raw = root != null && root.getMessage() != null
+                ? root.getMessage().toLowerCase()
+                : "";
+
+        logger.warn("Data integrity violation: {}", root != null ? root.getMessage() : ex.getMessage());
+
+        String message;
+        if (raw.contains("duplicate entry")) {
+            if (raw.contains("slot") || raw.contains("appointment")) {
+                message = "The requested time slot is already booked. Please choose another slot.";
+            } else if (raw.contains("email")) {
+                message = "An account with this email already exists.";
+            } else if (raw.contains("license")) {
+                message = "A doctor with this license number already exists.";
+            } else if (raw.contains("employee")) {
+                message = "An employee with this code already exists in this hospital.";
+            } else {
+                message = "A record with the same unique value already exists.";
+            }
+        } else if (raw.contains("cannot be null")) {
+            message = "A required field is missing.";
+        } else if (raw.contains("foreign key constraint")) {
+            message = "The referenced record does not exist or cannot be modified because it is in use.";
+        } else if (raw.contains("data too long")) {
+            message = "One of the provided values exceeds the maximum allowed length.";
+        } else {
+            message = "The request could not be completed due to a database constraint conflict.";
+        }
 
         Map<String, Object> response = new HashMap<>();
-        response.put("message", "The requested time slot or record is no longer available due to a concurrent update.");
+        response.put("message", message);
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)

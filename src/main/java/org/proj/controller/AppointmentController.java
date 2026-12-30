@@ -22,6 +22,12 @@ public class AppointmentController {
     @Autowired
     private AppointmentService appointmentService;
 
+    @Autowired
+    private org.proj.service.SlotHoldService slotHoldService;
+
+    @Autowired
+    private org.proj.repository.PatientRepo patientRepo;
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'PATIENT')")
     public ResponseEntity<AppointmentResponse> createAppointment(
@@ -95,5 +101,45 @@ public class AppointmentController {
             @RequestParam UUID doctorId,
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
         return ResponseEntity.ok(appointmentService.getAvailableSlots(doctorId, date));
+    }
+
+    @PostMapping("/slots/hold")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'PATIENT')")
+    public ResponseEntity<java.util.Map<String, Object>> holdSlot(
+            @RequestParam UUID doctorId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.TIME) java.time.LocalTime time,
+            @RequestParam(required = false) UUID patientId) {
+        UUID resolvedPatientId = patientId;
+        if (resolvedPatientId == null) {
+            org.proj.entity.UserEntity user = org.proj.security.SecurityUtils.getCurrentUser();
+            resolvedPatientId = patientRepo.findByAccountId(user.getId())
+                    .map(org.proj.entity.PatientEntity::getId)
+                    .orElse(user.getId());
+        }
+        org.proj.entity.SlotHoldEntity hold = slotHoldService.holdSlot(doctorId, date, time, resolvedPatientId);
+        return ResponseEntity.ok(java.util.Map.of(
+                "holdId", hold.getId(),
+                "expiresAt", hold.getExpiresAt().toString(),
+                "message", "Slot held for 2 minutes."
+        ));
+    }
+
+    @DeleteMapping("/slots/hold")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST', 'PATIENT')")
+    public ResponseEntity<Void> releaseSlotHold(
+            @RequestParam UUID doctorId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.TIME) java.time.LocalTime time,
+            @RequestParam(required = false) UUID patientId) {
+        UUID resolvedPatientId = patientId;
+        if (resolvedPatientId == null) {
+            org.proj.entity.UserEntity user = org.proj.security.SecurityUtils.getCurrentUser();
+            resolvedPatientId = patientRepo.findByAccountId(user.getId())
+                    .map(org.proj.entity.PatientEntity::getId)
+                    .orElse(user.getId());
+        }
+        slotHoldService.releaseHold(doctorId, date, time, resolvedPatientId);
+        return ResponseEntity.noContent().build();
     }
 }

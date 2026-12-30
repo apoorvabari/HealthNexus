@@ -5,10 +5,8 @@ import org.proj.dto.ReceptionistResponse;
 import org.proj.entity.ReceptionistEntity;
 import org.proj.entity.UserEntity;
 import org.proj.entity.HospitalEntity;
-import org.proj.entity.DepartmentEntity;
 import org.proj.mapper.ReceptionistMapper;
 import org.proj.repository.ReceptionistRepo;
-import org.proj.service.DepartmentService;
 import org.proj.service.HospitalService;
 import org.proj.service.NotificationService;
 import org.proj.service.PatientService;
@@ -33,12 +31,12 @@ public class ReceptionistServiceImpl implements ReceptionistService {
     private final ReceptionistRepo receptionistRepo;
     private final UserService userService;
     private final HospitalService hospitalService;
-    private final DepartmentService departmentService;
     private final ReceptionistMapper receptionistMapper;
     private final TenantContextService tenantContextService;
     private final PatientService patientService;
     private final NotificationService notificationService;
     private final org.proj.repository.PatientConsentRepo patientConsentRepo;
+    private final org.proj.repository.UserRepo userRepo;
 
     @Override
     @Transactional
@@ -65,11 +63,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
             if (request.getHospitalId() == null) {
                 throw new IllegalArgumentException(
                         "Hospital ID is required");
-            }
-
-            if (request.getDepartmentId() == null) {
-                throw new IllegalArgumentException(
-                        "Department ID is required");
             }
 
             boolean currentUserIsReceptionist =
@@ -113,7 +106,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
             }
 
             HospitalEntity hospital;
-            DepartmentEntity department;
 
             /*
              * FIRST-TIME RECEPTIONIST ONBOARDING
@@ -133,10 +125,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
                             "Selected hospital is not available for receptionist onboarding");
                 }
 
-                department = departmentService.findDepartmentByIdAndHospitalId(
-                        request.getDepartmentId(),
-                        targetHospitalId);
-
             } else {
 
                 /*
@@ -154,11 +142,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
 
                 hospital =
                         hospitalService.findHospitalById(
-                                targetHospitalId);
-
-                department =
-                        departmentService.findDepartmentByIdAndHospitalId(
-                                request.getDepartmentId(),
                                 targetHospitalId);
             }
 
@@ -178,8 +161,7 @@ public class ReceptionistServiceImpl implements ReceptionistService {
                     receptionistMapper.toEntity(
                             request,
                             account,
-                            hospital,
-                            department);
+                            hospital);
 
             ReceptionistEntity savedReceptionist =
                     receptionistRepo.save(
@@ -220,15 +202,31 @@ public class ReceptionistServiceImpl implements ReceptionistService {
                         "Receptionist Id is required");
             }
 
-            UUID currentHospitalId = requireCurrentHospital();
-
-            ReceptionistEntity receptionist =
-                    receptionistRepo.findByIdAndHospitalId(id, currentHospitalId)
-                            .orElseThrow(() ->
-                                    new AccessDeniedException(
-                                            "You are not authorized to access this receptionist profile"));
-
             UserEntity currentUser = SecurityUtils.getCurrentUser();
+            boolean currentUserIsAdmin = isAdmin(currentUser);
+
+            ReceptionistEntity receptionist;
+            UUID currentHospitalId;
+
+            if (currentUserIsAdmin) {
+                List<UUID> authorizedHospitalIds = tenantContextService.getCurrentUserHospitalIds();
+                if (authorizedHospitalIds == null || authorizedHospitalIds.isEmpty()) {
+                    throw new AccessDeniedException("Tenant hospital context is required");
+                }
+                receptionist = receptionistRepo.findById(id)
+                        .filter(r -> r.getHospital() != null
+                                && authorizedHospitalIds.contains(r.getHospital().getId()))
+                        .orElseThrow(() ->
+                                new AccessDeniedException(
+                                        "You are not authorized to access this receptionist profile"));
+                currentHospitalId = receptionist.getHospital().getId();
+            } else {
+                currentHospitalId = requireCurrentHospital();
+                receptionist = receptionistRepo.findByIdAndHospitalId(id, currentHospitalId)
+                        .orElseThrow(() ->
+                                new AccessDeniedException(
+                                        "You are not authorized to access this receptionist profile"));
+            }
 
             if (isReceptionist(currentUser)) {
 
@@ -313,15 +311,31 @@ public class ReceptionistServiceImpl implements ReceptionistService {
                         "Receptionist Id is required");
             }
 
-            UUID currentHospitalId = requireCurrentHospital();
-
-            ReceptionistEntity receptionist =
-                    receptionistRepo.findByIdAndHospitalId(id, currentHospitalId)
-                            .orElseThrow(() ->
-                                    new AccessDeniedException(
-                                            "You are not authorized to access this receptionist profile"));
-
             UserEntity currentUser = SecurityUtils.getCurrentUser();
+            boolean currentUserIsAdmin = isAdmin(currentUser);
+
+            ReceptionistEntity receptionist;
+            UUID currentHospitalId;
+
+            if (currentUserIsAdmin) {
+                List<UUID> authorizedHospitalIds = tenantContextService.getCurrentUserHospitalIds();
+                if (authorizedHospitalIds == null || authorizedHospitalIds.isEmpty()) {
+                    throw new AccessDeniedException("Tenant hospital context is required");
+                }
+                receptionist = receptionistRepo.findById(id)
+                        .filter(r -> r.getHospital() != null
+                                && authorizedHospitalIds.contains(r.getHospital().getId()))
+                        .orElseThrow(() ->
+                                new AccessDeniedException(
+                                        "You are not authorized to access this receptionist profile"));
+                currentHospitalId = receptionist.getHospital().getId();
+            } else {
+                currentHospitalId = requireCurrentHospital();
+                receptionist = receptionistRepo.findByIdAndHospitalId(id, currentHospitalId)
+                        .orElseThrow(() ->
+                                new AccessDeniedException(
+                                        "You are not authorized to access this receptionist profile"));
+            }
 
             if (isReceptionist(currentUser)) {
 
@@ -344,14 +358,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
 
                     throw new AccessDeniedException(
                             "A receptionist cannot change their hospital");
-                }
-
-                if (request.getDepartmentId() != null
-                        && !request.getDepartmentId().equals(
-                                receptionist.getDepartment().getId())) {
-
-                    throw new AccessDeniedException(
-                            "A receptionist cannot change their department");
                 }
 
                 if (request.getStatus() != null
@@ -403,25 +409,6 @@ public class ReceptionistServiceImpl implements ReceptionistService {
 
             hospital = hospitalService.findHospitalById(currentHospitalId);
 
-            DepartmentEntity department =
-                    receptionist.getDepartment();
-
-            if (request.getDepartmentId() != null
-                    && !request.getDepartmentId()
-                    .equals(department.getId())) {
-
-                department =
-                        departmentService.findDepartmentById(
-                                request.getDepartmentId());
-
-                if (department == null
-                        || department.getHospital() == null
-                        || !currentHospitalId.equals(department.getHospital().getId())) {
-                    throw new AccessDeniedException(
-                            "Department does not belong to the current hospital");
-                }
-            }
-
             String targetCode =
                     request.getEmployeeCode() != null
                             ? request.getEmployeeCode()
@@ -439,15 +426,58 @@ public class ReceptionistServiceImpl implements ReceptionistService {
                         "Employee code already exists in this hospital");
             }
 
+            boolean accountUpdated = false;
+            if (request.getFirstName() != null && !request.getFirstName().isBlank()) {
+                account.setFirstName(request.getFirstName().trim());
+                accountUpdated = true;
+            }
+            if (request.getMiddleName() != null) {
+                account.setMiddleName(request.getMiddleName().trim());
+                accountUpdated = true;
+            }
+            if (request.getLastName() != null && !request.getLastName().isBlank()) {
+                account.setLastName(request.getLastName().trim());
+                accountUpdated = true;
+            }
+            if (request.getPhoneNumber() != null && !request.getPhoneNumber().isBlank()) {
+                account.setPhoneNumber(request.getPhoneNumber().trim());
+                accountUpdated = true;
+            }
+            if (request.getEmail() != null && !request.getEmail().isBlank()) {
+                String normalizedEmail = request.getEmail().trim().toLowerCase();
+                if (!normalizedEmail.equalsIgnoreCase(account.getEmail())) {
+                    if (userRepo.existsByEmail(normalizedEmail)) {
+                        throw new IllegalArgumentException("Email already exists");
+                    }
+                    account.setEmail(normalizedEmail);
+                    accountUpdated = true;
+                }
+            }
+            if (accountUpdated) {
+                userService.save(account);
+            }
+
             receptionistMapper.updateEntity(
                     receptionist,
                     request,
                     account,
-                    hospital,
-                    department);
+                    hospital);
 
             ReceptionistEntity updatedReceptionist =
                     receptionistRepo.save(receptionist);
+
+            if (currentUserIsAdmin && account != null) {
+                try {
+                    notificationService.createNotification(
+                            account,
+                            "Profile Updated by Admin",
+                            "Your receptionist profile details have been updated by an administrator.",
+                            org.proj.entity.NotificationEntity.NotificationType.GENERAL
+                    );
+                } catch (Exception ignored) {
+                    // Notification failure should not roll back the profile update
+                }
+            }
 
             ReceptionistResponse response =
                     receptionistMapper.toResponse(
@@ -595,6 +625,13 @@ public class ReceptionistServiceImpl implements ReceptionistService {
         return currentUser != null
                 && currentUser.getRole() != null
                 && "RECEPTIONIST".equalsIgnoreCase(
+                        currentUser.getRole().getRoleName());
+    }
+
+    private boolean isAdmin(UserEntity currentUser) {
+        return currentUser != null
+                && currentUser.getRole() != null
+                && "ADMIN".equalsIgnoreCase(
                         currentUser.getRole().getRoleName());
     }
 

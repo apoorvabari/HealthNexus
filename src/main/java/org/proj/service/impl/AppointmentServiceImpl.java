@@ -20,7 +20,6 @@ import org.proj.security.SecurityUtils;
 import org.proj.service.AppointmentService;
 import org.proj.service.DepartmentService;
 import org.proj.service.DoctorService;
-import org.proj.service.HospitalService;
 import org.proj.service.NotificationService;
 import org.proj.service.PatientConsentService;
 import org.proj.service.PatientService;
@@ -35,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -45,7 +43,6 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     private final AppointmentRepo appointmentRepo;
     private final ReceptionistRepo receptionistRepo;
-    private final HospitalService hospitalService;
     private final DepartmentService departmentService;
     private final DoctorService doctorService;
     private final PatientService patientService;
@@ -56,6 +53,8 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final TenantContextService tenantContextService;
     private final DoctorHospitalAffiliationService affiliationService;
     private final TwilioCommunicationService twilioService;
+    private final org.proj.service.SlotGenerationService slotGenerationService;
+    private final org.proj.service.SlotHoldService slotHoldService;
 
     @Override
     @Transactional
@@ -97,16 +96,23 @@ public class AppointmentServiceImpl implements AppointmentService {
             DoctorEntity doctor =
                     doctorService.findDoctorById(request.getDoctorId());
 
-            DepartmentEntity department =
-                    departmentService.findDepartmentById(request.getDepartmentId());
-
-            HospitalEntity hospital =
-                    hospitalService.findHospitalById(request.getHospitalId());
-
-            // 1. Ensure Department belongs to the selected Hospital
-            if (department.getHospital() == null || !department.getHospital().getId().equals(hospital.getId())) {
-                throw new IllegalArgumentException("Department does not belong to the selected hospital");
+            DepartmentEntity department = doctor.getDepartment();
+            if (department == null) {
+                throw new IllegalArgumentException(
+                        "Selected doctor is not assigned to any department. Please contact hospital admin.");
             }
+            if (department.getHospital() == null) {
+                throw new IllegalArgumentException(
+                        "Doctor's department does not belong to any hospital.");
+            }
+
+            HospitalEntity hospital = department.getHospital();
+            if (!SecurityUtils.isPatient() && !hospital.getId().equals(currentHospitalId)) {
+                throw new IllegalArgumentException(
+                        "Department does not belong to the selected hospital");
+            }
+            request.setDepartmentId(department.getId());
+            request.setHospitalId(hospital.getId());
 
             // 2. Active Duty Location Interception: Check if doctor is physically active at another hospital
             java.util.Optional<org.proj.entity.DoctorHospitalAffiliationEntity> activeDutyOpt =
@@ -249,16 +255,16 @@ public class AppointmentServiceImpl implements AppointmentService {
                 department = doctor.getDepartment();
             }
 
-            if (department.getHospital() == null
+            if (!SecurityUtils.isPatient() && (department.getHospital() == null
                     || !currentHospitalId.equals(
-                    department.getHospital().getId())) {
+                    department.getHospital().getId()))) {
 
                 throw new AccessDeniedException(
                         "Department does not belong to your hospital"
                 );
             }
 
-            if (!hasAffiliationAtRequested && (doctor.getHospital() == null
+            if (!SecurityUtils.isPatient() && !hasAffiliationAtRequested && (doctor.getHospital() == null
                     || !currentHospitalId.equals(
                     doctor.getHospital().getId()))) {
 
@@ -314,9 +320,11 @@ public class AppointmentServiceImpl implements AppointmentService {
                 );
             }
 
-            patientConsentService.verifyConsent(
+            patientConsentService.verifyConsentForDoctor(
                     patient.getId(),
-                    ConsentType.APPOINTMENT_BOOKING
+                    doctor.getId(),
+                    ConsentType.APPOINTMENT_BOOKING,
+                    null
             );
 
             AppointmentEntity appointment =
@@ -348,8 +356,24 @@ public class AppointmentServiceImpl implements AppointmentService {
             try {
                 savedAppointment = appointmentRepo.saveAndFlush(appointment);
             } catch (DataIntegrityViolationException ex) {
-                throw new IllegalArgumentException(
-                        "Doctor is already booked at the selected date and time. Please choose another slot.");
+                throw new org.proj.exception.SlotConflictException(
+                        "This slot was just booked. Please choose another time.");
+            }
+            if (savedAppointment.getDoctor() != null && savedAppointment.getAppointmentDate() != null
+                    && savedAppointment.getAppointmentTime() != null) {
+                if (savedAppointment.getPatient() != null) {
+                    slotHoldService.releaseHold(
+                            savedAppointment.getDoctor().getId(),
+                            savedAppointment.getAppointmentDate(),
+                            savedAppointment.getAppointmentTime(),
+                            savedAppointment.getPatient().getId());
+                }
+                slotHoldService.broadcastSlotEvent(
+                        savedAppointment.getDoctor().getId(),
+                        savedAppointment.getAppointmentDate(),
+                        savedAppointment.getAppointmentTime(),
+                        "BOOKED",
+                        savedAppointment.getPatient() != null ? savedAppointment.getPatient().getId() : null);
             }
 
             notifyAppointmentBooked(savedAppointment);
@@ -361,15 +385,14 @@ public class AppointmentServiceImpl implements AppointmentService {
 
             return response;
 
-        } catch (AccessDeniedException e) {
-            throw e;
-
-        } catch (IllegalArgumentException e) {
+        } catch (AccessDeniedException | IllegalArgumentException
+                | org.proj.exception.SlotConflictException
+                | org.proj.exception.DoctorLocationConflictException e) {
             throw e;
 
         } catch (Exception e) {
             throw new RuntimeException(
-                    "Unable to book appointment.", e
+                    "Unable to book appointment: " + e.getMessage(), e
             );
         }
     }
@@ -1077,6 +1100,15 @@ public class AppointmentServiceImpl implements AppointmentService {
             appointmentRepo.save(appointment);
 
             notifyAppointmentCancelled(appointment);
+            if (appointment.getDoctor() != null && appointment.getAppointmentDate() != null
+                    && appointment.getAppointmentTime() != null) {
+                slotHoldService.broadcastSlotEvent(
+                        appointment.getDoctor().getId(),
+                        appointment.getAppointmentDate(),
+                        appointment.getAppointmentTime(),
+                        "CANCELLED",
+                        appointment.getPatient() != null ? appointment.getPatient().getId() : null);
+            }
 
         } catch (AccessDeniedException e) {
             throw e;
@@ -1320,42 +1352,29 @@ public class AppointmentServiceImpl implements AppointmentService {
                 );
             }
 
-            UUID hospitalId =
-                    requireCurrentHospital();
-
             DoctorEntity doctor =
                     doctorService.findDoctorById(doctorId);
 
-            if (doctor.getHospital() == null
-                    || !hospitalId.equals(
-                    doctor.getHospital().getId())) {
-
-                throw new AccessDeniedException(
-                        "Doctor does not belong to your hospital"
-                );
+            UUID hospitalId;
+            if (SecurityUtils.isPatient()) {
+                if (doctor.getHospital() == null) {
+                    throw new IllegalArgumentException("Doctor is not assigned to any hospital");
+                }
+                hospitalId = doctor.getHospital().getId();
+            } else {
+                hospitalId = requireCurrentHospital();
+                if (doctor.getHospital() == null
+                        || !hospitalId.equals(doctor.getHospital().getId())) {
+                    throw new AccessDeniedException(
+                            "Doctor does not belong to your hospital"
+                    );
+                }
             }
 
             if (doctor.getVerificationStatus() != DoctorEntity.VerificationStatus.APPROVED
                     || doctor.getStatus() != DoctorEntity.DoctorStatus.ACTIVE) {
                 throw new IllegalArgumentException(
                         "Doctor is not currently available for appointment booking");
-            }
-
-            List<LocalTime> allSlots =
-                    new ArrayList<>();
-
-            LocalTime startTime =
-                    LocalTime.of(9, 0);
-
-            LocalTime endTime =
-                    LocalTime.of(17, 0);
-
-            while (startTime.isBefore(endTime)) {
-
-                allSlots.add(startTime);
-
-                startTime =
-                        startTime.plusMinutes(15);
             }
 
             List<AppointmentEntity> existingAppointments =
@@ -1366,38 +1385,25 @@ public class AppointmentServiceImpl implements AppointmentService {
                                     hospitalId
                             );
 
-            List<LocalTime> bookedTimes =
+            java.util.Set<LocalTime> unavailableTimes =
                     existingAppointments
                             .stream()
                             .filter(a ->
                                     a.getAppointmentStatus()
                                             != AppointmentEntity.AppointmentStatus.CANCELLED
                             )
-                            .map(
-                                    a -> a.getAppointmentTime()
-                            )
-                            .toList();
+                            .map(AppointmentEntity::getAppointmentTime)
+                            .filter(java.util.Objects::nonNull)
+                            .collect(java.util.stream.Collectors.toSet());
+            unavailableTimes.addAll(slotHoldService.getActiveHeldTimes(doctorId, date));
 
-            LocalDate today =
-                    LocalDate.now();
-
-            LocalTime now =
-                    LocalTime.now();
-
-            return allSlots
-                    .stream()
-                    .filter(time ->
-                            !bookedTimes.contains(time)
-                    )
-                    .filter(time -> {
-
-                        if (date.isEqual(today)) {
-                            return time.isAfter(now);
-                        }
-
-                        return date.isAfter(today);
-                    })
-                    .toList();
+            UUID departmentId = doctor.getDepartment() != null ? doctor.getDepartment().getId() : null;
+            return slotGenerationService.generateBookableSlots(
+                    hospitalId,
+                    departmentId,
+                    doctorId,
+                    date,
+                    unavailableTimes);
 
         } catch (AccessDeniedException e) {
             throw e;
@@ -1560,7 +1566,14 @@ public class AppointmentServiceImpl implements AppointmentService {
             );
 
             // Twilio SMS & WhatsApp Confirmation (Non-blocking, graceful fallback)
-            String hospitalName = appointment.getHospital() != null ? appointment.getHospital().getHospitalName() : "HealthNexus Clinic";
+            String hospitalName = "HealthNexus Clinic";
+            try {
+                if (appointment.getHospital() != null && appointment.getHospital().getHospitalName() != null) {
+                    hospitalName = appointment.getHospital().getHospitalName();
+                }
+            } catch (Exception ignored) {
+                // Lazy proxy initialization failure should not break appointment booking
+            }
             String patientPhone = appointment.getPatient().getAccount().getPhoneNumber();
             if (patientPhone != null && !patientPhone.isBlank() && twilioService != null) {
                 String confirmationMessage = String.format(

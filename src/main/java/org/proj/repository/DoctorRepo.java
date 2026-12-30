@@ -49,6 +49,27 @@ public interface DoctorRepo extends JpaRepository<DoctorEntity, UUID> {
                         UUID hospitalId,
                         DoctorEntity.VerificationStatus verificationStatus);
 
+        @Query("""
+                        SELECT COUNT(DISTINCT d.id)
+                        FROM DoctorEntity d
+                        WHERE d.account.isDeleted = false
+                        AND d.account.isActive = true
+                        AND (d.hospital.id IN :hospitalIds OR d.hospital IS NULL)
+                        """)
+        long countActiveDoctorsByHospitalIds(@Param("hospitalIds") List<UUID> hospitalIds);
+
+        @Query("""
+                        SELECT COUNT(DISTINCT d.id)
+                        FROM DoctorEntity d
+                        WHERE d.account.isDeleted = false
+                        AND d.account.isActive = true
+                        AND d.verificationStatus = :verificationStatus
+                        AND (d.hospital.id IN :hospitalIds OR d.hospital IS NULL)
+                        """)
+        long countActiveDoctorsByHospitalIdsAndVerificationStatus(
+                        @Param("hospitalIds") List<UUID> hospitalIds,
+                        @Param("verificationStatus") DoctorEntity.VerificationStatus verificationStatus);
+
         long countByDepartmentId(UUID departmentId);
 
         long countByDepartmentIdAndStatus(
@@ -89,13 +110,13 @@ public interface DoctorRepo extends JpaRepository<DoctorEntity, UUID> {
         @Query("SELECT COUNT(d) FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.status = :status")
         long countDepartmentMembershipAndStatus(@Param("departmentId") UUID departmentId, @Param("status") DoctorEntity.DoctorStatus status);
 
-        @Query("SELECT d FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId")
+        @Query("SELECT d FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId AND d.account.isDeleted = false")
         Page<DoctorEntity> findByDepartmentMembershipAndHospital(@Param("departmentId") UUID departmentId, @Param("hospitalId") UUID hospitalId, Pageable pageable);
 
-        @Query("SELECT COUNT(d) FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId")
+        @Query("SELECT COUNT(d) FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId AND d.account.isDeleted = false")
         long countDepartmentMembershipAndHospital(@Param("departmentId") UUID departmentId, @Param("hospitalId") UUID hospitalId);
 
-        @Query("SELECT COUNT(d) FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId AND d.status = :status")
+        @Query("SELECT COUNT(d) FROM DoctorEntity d WHERE " + DEPARTMENT_MEMBERSHIP + " AND d.hospital.id = :hospitalId AND d.account.isDeleted = false AND d.status = :status")
         long countDepartmentMembershipAndHospitalAndStatus(@Param("departmentId") UUID departmentId, @Param("hospitalId") UUID hospitalId, @Param("status") DoctorEntity.DoctorStatus status);
 
         @Query("SELECT d FROM DoctorEntity d LEFT JOIN d.account a WHERE " +

@@ -43,7 +43,8 @@ public class DoctorRequest {
     private BigDecimal consultationFee;
 
     @NotBlank(message = "License number is required")
-    @Size(min = 3, max = 50, message = "License number must be between 3 and 50 characters")
+    @Size(min = 1, max = 10, message = "License number must be at most 10 characters")
+    @Pattern(regexp = "^[A-Za-z0-9]+$", message = "License number must contain only alphanumeric characters")
     private String licenseNumber;
 
     @Builder.Default

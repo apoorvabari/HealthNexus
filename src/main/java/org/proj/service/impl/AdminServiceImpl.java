@@ -83,6 +83,9 @@ public class AdminServiceImpl implements AdminService {
     @Autowired
     private org.proj.repository.DoctorHospitalAffiliationRepo doctorHospitalAffiliationRepo;
 
+    @Autowired
+    private org.proj.repository.DoctorRepo doctorRepo;
+
     // =========================================================
     // PRIVATE HELPERS
     // =========================================================
@@ -122,29 +125,26 @@ public class AdminServiceImpl implements AdminService {
             return AdminDashboardStatsResponse.builder().build();
         }
 
-        long totalDoctors = 0;
-        long pendingDoctors = 0;
-        long approvedDoctors = 0;
-        long rejectedDoctors = 0;
+        long totalDoctors = doctorRepo.countActiveDoctorsByHospitalIds(hospitalIds);
+        long pendingDoctors = doctorRepo.countActiveDoctorsByHospitalIdsAndVerificationStatus(
+                hospitalIds, DoctorEntity.VerificationStatus.PENDING);
+        long approvedDoctors = doctorRepo.countActiveDoctorsByHospitalIdsAndVerificationStatus(
+                hospitalIds, DoctorEntity.VerificationStatus.APPROVED);
+        long rejectedDoctors = doctorRepo.countActiveDoctorsByHospitalIdsAndVerificationStatus(
+                hospitalIds, DoctorEntity.VerificationStatus.REJECTED);
+
         long pendingHospitals = 0;
         long approvedHospitals = 0;
         long rejectedHospitals = 0;
-        long activeUsers = 0;
-        long deletedUsers = 0;
 
         for (UUID hospitalId : hospitalIds) {
-            totalDoctors += doctorService.countByHospitalId(hospitalId);
-            pendingDoctors += doctorService.countByHospitalIdAndVerificationStatus(hospitalId, DoctorEntity.VerificationStatus.PENDING);
-            approvedDoctors += doctorService.countByHospitalIdAndVerificationStatus(hospitalId, DoctorEntity.VerificationStatus.APPROVED);
-            rejectedDoctors += doctorService.countByHospitalIdAndVerificationStatus(hospitalId, DoctorEntity.VerificationStatus.REJECTED);
-
             pendingHospitals += hospitalService.countByIdAndVerificationStatus(hospitalId, HospitalEntity.VerificationStatus.PENDING);
             approvedHospitals += hospitalService.countByIdAndVerificationStatus(hospitalId, HospitalEntity.VerificationStatus.APPROVED);
             rejectedHospitals += hospitalService.countByIdAndVerificationStatus(hospitalId, HospitalEntity.VerificationStatus.REJECTED);
-
-            activeUsers += userService.countActiveByHospitalId(hospitalId);
-            deletedUsers += userService.countDeletedByHospitalId(hospitalId);
         }
+
+        long activeUsers = userRepository.countActiveByHospitalIds(hospitalIds);
+        long deletedUsers = userRepository.countDeletedByHospitalIds(hospitalIds);
 
         long totalPatients = userRepository.countPatientsByHospitalIds(hospitalIds);
         long totalDoctorUsers = userRepository.countDoctorsByHospitalIds(hospitalIds);

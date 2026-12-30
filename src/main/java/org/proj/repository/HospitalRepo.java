@@ -105,6 +105,23 @@ public interface HospitalRepo extends JpaRepository<HospitalEntity, UUID> {
     @Query("""
             SELECT h
             FROM HospitalEntity h
+            WHERE (
+                :search IS NULL
+                OR :search = ''
+                OR LOWER(h.hospitalName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(h.hospitalCode) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(h.email) LIKE LOWER(CONCAT('%', :search, '%'))
+            )
+            ORDER BY LOWER(h.hospitalName) ASC
+            """)
+    Page<HospitalEntity> searchAllHospitals(
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT h
+            FROM HospitalEntity h
             JOIN AdminEntity a
                 ON a.hospital.id = h.id
             WHERE a.account.id = :accountId

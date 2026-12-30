@@ -1471,16 +1471,12 @@ public class DoctorServiceImpl implements DoctorService {
                         doctor.setDepartment(departments.get(0));
                 }
 
-                boolean hasProfessionalDetails = doctor.getSpecialization() != null
-                                && !doctor.getSpecialization().isBlank()
-                                && doctor.getLicenseNumber() != null
-                                && !doctor.getLicenseNumber().isBlank();
-                if (doctor.getVerificationStatus() == DoctorEntity.VerificationStatus.APPROVED && hasProfessionalDetails) {
+                if (doctor.getVerificationStatus() == DoctorEntity.VerificationStatus.APPROVED) {
                         doctor.setProfileCompleted(true);
                         doctor.setStatus(DoctorEntity.DoctorStatus.ACTIVE);
                 }
 
-                DoctorEntity saved = doctorRepo.save(doctor);
+                DoctorEntity saved = doctorRepo.saveAndFlush(doctor);
 
                 DepartmentEntity primaryDepartment = saved.getDepartment() != null
                                 ? saved.getDepartment()
@@ -1510,7 +1506,8 @@ public class DoctorServiceImpl implements DoctorService {
                 affiliation.setActiveDuty(true);
                 affiliationRepo.save(affiliation);
 
-                DoctorResponse response = doctorMapper.toResponse(saved);
+                DoctorEntity refreshed = doctorRepo.findById(saved.getId()).orElse(saved);
+                DoctorResponse response = doctorMapper.toResponse(refreshed);
                 response.setMessage("Departments assigned successfully");
                 return response;
         }
@@ -1572,7 +1569,7 @@ public class DoctorServiceImpl implements DoctorService {
                         doctor.setStatus(DoctorEntity.DoctorStatus.INACTIVE);
                 }
 
-                DoctorEntity saved = doctorRepo.save(doctor);
+                DoctorEntity saved = doctorRepo.saveAndFlush(doctor);
                 DoctorResponse response = doctorMapper.toResponse(saved);
                 response.setMessage("Doctor unassigned from hospital successfully");
                 return response;

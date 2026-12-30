@@ -222,8 +222,7 @@ public class HospitalServiceImpl implements HospitalService {
             if ("ADMIN".equals(roleName)) {
 
                 hospPage =
-                        hospitalRepo.searchHospitalsByAdmin(
-                                currentUser.getId(),
+                        hospitalRepo.searchAllHospitals(
                                 search,
                                 PageRequest.of(page, size)
                         );

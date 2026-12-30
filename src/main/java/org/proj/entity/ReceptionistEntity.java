@@ -47,7 +47,7 @@ public class ReceptionistEntity {
     private HospitalEntity hospital;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "department_id", nullable = false)
+    @JoinColumn(name = "department_id", nullable = true)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private DepartmentEntity department;
