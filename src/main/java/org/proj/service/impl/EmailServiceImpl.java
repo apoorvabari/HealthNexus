@@ -87,12 +87,18 @@ public class EmailServiceImpl implements EmailService {
             String email,
             String token) {
 
+        String baseUrl = (frontendBaseUrl != null ? frontendBaseUrl.trim() : "")
+                .replaceAll("/+$", "");
+        String encodedEmail = java.net.URLEncoder.encode(
+                email != null ? email.trim() : "",
+                java.nio.charset.StandardCharsets.UTF_8);
+
         String verifyLink =
-                frontendBaseUrl
+                baseUrl
                         + "/verify-email?token="
                         + token
                         + "&email="
-                        + email;
+                        + encodedEmail;
 
         SimpleMailMessage message =
                 new SimpleMailMessage();

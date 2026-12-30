@@ -46,6 +46,31 @@ public class AppointmentSlotConstraintInitializer implements CommandLineRunner {
                 """);
                 log.info("Successfully created unique active slot constraint uk_active_slot.");
             }
+
+            Integer patientColExists = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'appointment'
+                  AND COLUMN_NAME = 'active_patient_slot_key'
+            """, Integer.class);
+
+            if (patientColExists != null && patientColExists == 0) {
+                log.info("Adding generated column active_patient_slot_key and unique index uk_active_patient_slot to appointment table...");
+                jdbcTemplate.execute("""
+                    ALTER TABLE `appointment`
+                    ADD COLUMN `active_patient_slot_key` VARCHAR(160) AS (
+                        CASE
+                            WHEN `appointment_status` IN ('SCHEDULED', 'CHECKED_IN', 'IN_PROGRESS')
+                             AND `appointment_type` <> 'WALK_IN'
+                            THEN CONCAT(`patient_id`, '|', `appointment_date`, '|', `appointment_time`)
+                            ELSE NULL
+                        END
+                    ) STORED,
+                    ADD UNIQUE INDEX `uk_active_patient_slot` (`active_patient_slot_key`)
+                """);
+                log.info("Successfully created unique active patient slot constraint uk_active_patient_slot.");
+            }
         } catch (Exception e) {
             log.warn("Notice: active_slot_key constraint check skipped (existing duplicate slots or unsupported DB engine): {}", e.getMessage());
         }

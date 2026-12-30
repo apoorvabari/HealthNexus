@@ -18,10 +18,13 @@ public class ReceptionistResponse {
     private UUID id;
     private UUID accountId;
     private String accountName;
+    private String firstName;
+    private String middleName;
+    private String lastName;
+    private String email;
+    private String phoneNumber;
     private UUID hospitalId;
     private String hospitalName;
-    private UUID departmentId;
-    private String departmentName;
     private String employeeCode;
     private Shift shift;
     private LocalDate joiningDate;

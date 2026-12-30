@@ -247,8 +247,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                                 throw new BadCredentialsException(INVALID_CREDENTIALS_MSG);
                         }
 
-                        if (Boolean.FALSE.equals(user.getIsActive())
-                                        || Boolean.TRUE.equals(user.getIsDeleted())) {
+                        if (Boolean.TRUE.equals(user.getIsDeleted())) {
+                                throw new IllegalArgumentException("Profile doesn't exist");
+                        }
+                        if (Boolean.FALSE.equals(user.getIsActive())) {
                                 throw new IllegalArgumentException("Account access blocked");
                         }
 
@@ -275,6 +277,15 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                         if (!Boolean.TRUE.equals(user.getIsEmailVerified())
                                         && !Boolean.TRUE.equals(request.getUseOtp())) {
                                 throw new DisabledException("Email Verification Required. Please verify your email via the link sent to your inbox.");
+                        }
+
+                        if (!Boolean.TRUE.equals(user.getIsEmailVerified())
+                                        && Boolean.TRUE.equals(request.getUseOtp())) {
+                                try {
+                                        resendVerification(user.getEmail());
+                                } catch (Exception ignored) {
+                                        // Do not block Email OTP login if verification link resend is rate-limited or fails
+                                }
                         }
 
                         if (Boolean.TRUE.equals(user.getTwoFactorEnabled())
@@ -1428,7 +1439,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                 UserEntity user = userRepository.findByEmail(normalizedEmail)
                                 .orElseThrow(() -> new BadCredentialsException(INVALID_CREDENTIALS_MSG));
 
-                if (Boolean.FALSE.equals(user.getIsActive()) || Boolean.TRUE.equals(user.getIsDeleted())) {
+                if (Boolean.TRUE.equals(user.getIsDeleted())) {
+                        throw new IllegalArgumentException("Profile doesn't exist");
+                }
+                if (Boolean.FALSE.equals(user.getIsActive())) {
                         throw new IllegalArgumentException("Account access blocked");
                 }
 
@@ -1509,7 +1523,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                 UserEntity user = userRepository.findByEmail(normalizedEmail)
                                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-                if (Boolean.FALSE.equals(user.getIsActive()) || Boolean.TRUE.equals(user.getIsDeleted())) {
+                if (Boolean.TRUE.equals(user.getIsDeleted())) {
+                        throw new IllegalArgumentException("Profile doesn't exist");
+                }
+                if (Boolean.FALSE.equals(user.getIsActive())) {
                         throw new IllegalArgumentException("Account access blocked");
                 }
 

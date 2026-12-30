@@ -22,6 +22,9 @@ public class AdminController {
     @Autowired
     private org.proj.service.DoctorService doctorService;
 
+    @Autowired
+    private org.proj.service.ReceptionistService receptionistService;
+
     private UUID getCurrentAdminId() {
         org.proj.entity.UserEntity user = org.proj.security.SecurityUtils.getCurrentUser();
         if (user == null) {
@@ -116,6 +119,15 @@ public class AdminController {
                         id,
                         request,
                         getCurrentAdminId()));
+    }
+
+    @PutMapping("/receptionists/{id}")
+    public ResponseEntity<ReceptionistResponse> updateReceptionist(
+            @PathVariable UUID id,
+            @Valid @RequestBody ReceptionistRequest request) {
+
+        return ResponseEntity.ok(
+                receptionistService.updateReceptionist(id, request));
     }
 
     @PutMapping("/users/{id}/block")

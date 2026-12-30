@@ -46,6 +46,9 @@ public class SecurityConfig {
         @Value("${app.cors.allowed-origins:}")
         private String allowedOrigins;
 
+        @Value("${app.frontend.base-url:}")
+        private String frontendBaseUrl;
+
         @Bean
         @Order(1)
         public SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
@@ -82,13 +85,16 @@ public class SecurityConfig {
                                                                 "/api/users/resend-verification",
                                                                 "/api/users/verify-2fa",
                                                                 "/api/users/resend-2fa",
-                                                                "/api/public/twilio/**").permitAll()
+                                                                "/api/public/twilio/**")
+                                                .permitAll()
                                                 .requestMatchers(org.springframework.http.HttpMethod.GET,
                                                                 "/api/users/verify-email",
                                                                 "/api/users/captcha",
                                                                 "/api/hospitals/public",
-                                                                "/api/departments/public").permitAll()
-                                                .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                                                                "/api/departments/public")
+                                                .permitAll()
+                                                .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**")
+                                                .permitAll()
                                                 .requestMatchers("/ws-healthnexus", "/ws-healthnexus/**").permitAll()
                                                 // Anything else that reaches this chain (e.g. wrong method) is denied.
                                                 .anyRequest().denyAll())
@@ -111,6 +117,8 @@ public class SecurityConfig {
                                 .cors(Customizer.withDefaults())
                                 .csrf(csrf -> csrf.disable())
                                 .authorizeHttpRequests(auth -> auth
+                                                .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**")
+                                                .permitAll()
                                                 .anyRequest().authenticated())
                                 .sessionManagement(session -> session
                                                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -143,6 +151,8 @@ public class SecurityConfig {
 
                 // Default development & mobile/web origins
                 List<String> defaultOrigins = List.of(
+                                "http://localhost:5173",
+                                "http://127.0.0.1:5173",
                                 "http://localhost:8081",
                                 "http://localhost:8082",
                                 "http://10.0.2.2:8080");
@@ -150,6 +160,13 @@ public class SecurityConfig {
                 for (String defaultOrigin : defaultOrigins) {
                         if (!origins.contains(defaultOrigin)) {
                                 origins.add(defaultOrigin);
+                        }
+                }
+
+                if (frontendBaseUrl != null && !frontendBaseUrl.isBlank()) {
+                        String normalizedFrontend = frontendBaseUrl.trim().replaceAll("/+$", "");
+                        if (!origins.contains(normalizedFrontend)) {
+                                origins.add(normalizedFrontend);
                         }
                 }
 

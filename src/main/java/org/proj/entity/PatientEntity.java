@@ -87,7 +87,7 @@ public class PatientEntity {
     @Column(nullable = false)
     private String emergencyContactName;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private String emergencyContactPhone;
 
     @Column(nullable = false)

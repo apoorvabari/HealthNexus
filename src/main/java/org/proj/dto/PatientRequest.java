@@ -45,8 +45,7 @@ public class PatientRequest {
     @NotBlank(message = "Emergency contact name is required")
     private String emergencyContactName;
 
-    @NotBlank(message = "Emergency contact phone is required")
-    @Pattern(regexp = "^[0-9]{10}$", message = "Emergency contact phone must be exactly 10 digits")
+    @Pattern(regexp = "^$|^[0-9]{10}$", message = "Emergency contact phone must be exactly 10 digits")
     private String emergencyContactPhone;
 
     @NotBlank(message = "Emergency contact relationship is required")

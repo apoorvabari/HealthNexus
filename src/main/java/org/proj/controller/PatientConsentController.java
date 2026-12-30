@@ -13,9 +13,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.proj.service.PatientService;
+import org.proj.service.NotificationService;
 
 import org.proj.entity.PatientConsentEntity;
 import org.proj.dto.ConsentRequest;
+import org.proj.entity.NotificationEntity;
+import org.proj.entity.PatientEntity;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +32,12 @@ public class PatientConsentController {
 
     @Autowired
     private PatientConsentService patientConsentService;
+
+    @Autowired
+    private PatientService patientService;
+
+    @Autowired
+    private NotificationService notificationService;
 
     @PostMapping(path = {"", "/grant"})
     @PreAuthorize("hasRole('PATIENT')")
@@ -187,6 +197,40 @@ public class PatientConsentController {
             return buildErrorResponse(HttpStatus.FORBIDDEN, e.getMessage());
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage() : "Unable to revoke consent";
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, msg);
+        }
+    }
+
+    @PostMapping("/request")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTIONIST')")
+    public ResponseEntity<?> requestPatientConsent(
+            @RequestParam UUID patientId,
+            @RequestParam(required = false) UUID doctorId) {
+        try {
+            PatientEntity patient = patientService.findPatientById(patientId);
+            if (patient == null || patient.getAccount() == null) {
+                return buildErrorResponse(HttpStatus.NOT_FOUND, "Patient account not found");
+            }
+
+            String message = "The reception desk is trying to book an appointment for you. "
+                    + "Please open your HealthNexus app and grant Appointment Booking consent in Privacy Settings to proceed.";
+
+            notificationService.createNotification(
+                    patient.getAccount(),
+                    "Consent Required for Appointment Booking",
+                    message,
+                    NotificationEntity.NotificationType.GENERAL
+            );
+
+            return ResponseEntity.ok(Map.of(
+                    "message", "Consent request notification sent to patient."
+            ));
+        } catch (IllegalArgumentException | BadRequestException e) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (AccessDeniedException e) {
+            return buildErrorResponse(HttpStatus.FORBIDDEN, e.getMessage());
+        } catch (Exception e) {
+            String msg = e.getMessage() != null ? e.getMessage() : "Unable to send consent request";
             return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, msg);
         }
     }

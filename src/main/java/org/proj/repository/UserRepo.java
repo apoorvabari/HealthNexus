@@ -497,7 +497,7 @@ public interface UserRepo extends JpaRepository<UserEntity, UUID> {
     @Query("""
         SELECT COUNT(DISTINCT u.id)
         FROM UserEntity u
-        WHERE u.isDeleted = false
+        WHERE u.isDeleted = false AND u.isActive = true
         AND (UPPER(u.role.roleName) = 'PATIENT' OR UPPER(u.role.roleName) = 'ROLE_PATIENT')
         AND (
             EXISTS (SELECT 1 FROM PatientEntity p WHERE p.account.id = u.id AND p.hospital.id IN :hospitalIds)
@@ -509,7 +509,7 @@ public interface UserRepo extends JpaRepository<UserEntity, UUID> {
     @Query("""
         SELECT COUNT(DISTINCT u.id)
         FROM UserEntity u
-        WHERE u.isDeleted = false
+        WHERE u.isDeleted = false AND u.isActive = true
         AND (UPPER(u.role.roleName) = 'DOCTOR' OR UPPER(u.role.roleName) = 'ROLE_DOCTOR')
         AND (
             EXISTS (SELECT 1 FROM DoctorEntity d WHERE d.account.id = u.id AND d.hospital.id IN :hospitalIds)
@@ -521,7 +521,7 @@ public interface UserRepo extends JpaRepository<UserEntity, UUID> {
     @Query("""
         SELECT COUNT(DISTINCT u.id)
         FROM UserEntity u
-        WHERE u.isDeleted = false
+        WHERE u.isDeleted = false AND u.isActive = true
         AND (UPPER(u.role.roleName) = 'RECEPTIONIST' OR UPPER(u.role.roleName) = 'ROLE_RECEPTIONIST')
         AND (
             EXISTS (SELECT 1 FROM ReceptionistEntity r WHERE r.account.id = u.id AND r.hospital.id IN :hospitalIds)
@@ -529,6 +529,36 @@ public interface UserRepo extends JpaRepository<UserEntity, UUID> {
         )
         """)
     long countReceptionistsByHospitalIds(@Param("hospitalIds") List<UUID> hospitalIds);
+
+    @Query("""
+        SELECT COUNT(DISTINCT u.id)
+        FROM UserEntity u
+        WHERE u.isDeleted = false AND u.isActive = true
+        AND (
+            EXISTS (SELECT 1 FROM AdminEntity a WHERE a.account.id = u.id AND a.hospital.id IN :hospitalIds)
+            OR EXISTS (SELECT 1 FROM DoctorEntity d WHERE d.account.id = u.id AND (d.hospital.id IN :hospitalIds OR d.hospital IS NULL))
+            OR EXISTS (SELECT 1 FROM ReceptionistEntity r WHERE r.account.id = u.id AND r.hospital.id IN :hospitalIds)
+            OR EXISTS (SELECT 1 FROM PatientEntity p WHERE p.account.id = u.id AND (p.hospital.id IN :hospitalIds OR p.hospital IS NULL))
+            OR ((UPPER(u.role.roleName) = 'RECEPTIONIST' OR UPPER(u.role.roleName) = 'ROLE_RECEPTIONIST')
+                AND NOT EXISTS (SELECT 1 FROM ReceptionistEntity r2 WHERE r2.account.id = u.id))
+        )
+        """)
+    long countActiveByHospitalIds(@Param("hospitalIds") List<UUID> hospitalIds);
+
+    @Query("""
+        SELECT COUNT(DISTINCT u.id)
+        FROM UserEntity u
+        WHERE u.isDeleted = true
+        AND (
+            EXISTS (SELECT 1 FROM AdminEntity a WHERE a.account.id = u.id AND a.hospital.id IN :hospitalIds)
+            OR EXISTS (SELECT 1 FROM DoctorEntity d WHERE d.account.id = u.id AND (d.hospital.id IN :hospitalIds OR d.hospital IS NULL))
+            OR EXISTS (SELECT 1 FROM ReceptionistEntity r WHERE r.account.id = u.id AND r.hospital.id IN :hospitalIds)
+            OR EXISTS (SELECT 1 FROM PatientEntity p WHERE p.account.id = u.id AND (p.hospital.id IN :hospitalIds OR p.hospital IS NULL))
+            OR ((UPPER(u.role.roleName) = 'RECEPTIONIST' OR UPPER(u.role.roleName) = 'ROLE_RECEPTIONIST')
+                AND NOT EXISTS (SELECT 1 FROM ReceptionistEntity r2 WHERE r2.account.id = u.id))
+        )
+        """)
+    long countDeletedByHospitalIds(@Param("hospitalIds") List<UUID> hospitalIds);
 
     @Query("""
         SELECT u
