@@ -14,6 +14,8 @@ public interface QueueRepo extends JpaRepository<QueueEntity, UUID> {
 
     boolean existsByAppointmentIdAndHospitalId(UUID appointmentId, UUID hospitalId);
 
+    Optional<QueueEntity> findByAppointmentId(UUID appointmentId);
+
     long countByDoctorIdAndHospitalIdAndCheckedInTimeAfter(UUID doctorId, UUID hospitalId, LocalDateTime checkedInTime);
 
     List<QueueEntity> findByHospitalIdAndCheckedInTimeAfter(UUID hospitalId, LocalDateTime checkedInTime);

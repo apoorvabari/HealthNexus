@@ -322,6 +322,7 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                                         .firstName(user.getFirstName())
                                         .lastName(user.getLastName())
                                         .email(user.getEmail())
+                                        .phoneNumber(user.getPhoneNumber())
                                         .role(user.getRole() != null
                                                         ? user.getRole().getRoleName()
                                                         : null)
@@ -1390,6 +1391,7 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                                 .firstName(user.getFirstName())
                                 .lastName(user.getLastName())
                                 .email(user.getEmail())
+                                .phoneNumber(user.getPhoneNumber())
                                 .role(user.getRole() != null ? user.getRole().getRoleName() : null)
                                 .accessToken(jwt)
                                 .refreshToken(null)
@@ -1504,6 +1506,7 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                                 .firstName(user.getFirstName())
                                 .lastName(user.getLastName())
                                 .email(user.getEmail())
+                                .phoneNumber(user.getPhoneNumber())
                                 .role(user.getRole() != null ? user.getRole().getRoleName() : null)
                                 .accessToken(jwt)
                                 .refreshToken(null)

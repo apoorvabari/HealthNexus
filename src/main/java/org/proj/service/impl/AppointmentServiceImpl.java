@@ -55,6 +55,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final TwilioCommunicationService twilioService;
     private final org.proj.service.SlotGenerationService slotGenerationService;
     private final org.proj.service.SlotHoldService slotHoldService;
+    private final org.proj.repository.QueueRepo queueRepo;
 
     @Override
     @Transactional
@@ -376,7 +377,13 @@ public class AppointmentServiceImpl implements AppointmentService {
                         savedAppointment.getPatient() != null ? savedAppointment.getPatient().getId() : null);
             }
 
-            notifyAppointmentBooked(savedAppointment);
+            try {
+                notifyAppointmentBooked(savedAppointment);
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(AppointmentServiceImpl.class)
+                        .warn("Appointment {} saved, but notification dispatch failed: {}",
+                                savedAppointment.getAppointmentNumber(), ex.getMessage());
+            }
 
             AppointmentResponse response =
                     appointmentMapper.toResponse(savedAppointment);
@@ -849,7 +856,13 @@ public class AppointmentServiceImpl implements AppointmentService {
             AppointmentEntity updatedAppointment =
                     appointmentRepo.save(appointment);
 
-            notifyAppointmentUpdated(updatedAppointment);
+            try {
+                notifyAppointmentUpdated(updatedAppointment);
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(AppointmentServiceImpl.class)
+                        .warn("Appointment {} updated, but notification dispatch failed: {}",
+                                updatedAppointment.getAppointmentNumber(), ex.getMessage());
+            }
 
             AppointmentResponse response =
                     appointmentMapper.toResponse(
@@ -973,7 +986,13 @@ public class AppointmentServiceImpl implements AppointmentService {
             AppointmentEntity updatedAppointment =
                     appointmentRepo.save(appointment);
 
-            notifyAppointmentUpdated(updatedAppointment);
+            try {
+                notifyAppointmentUpdated(updatedAppointment);
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(AppointmentServiceImpl.class)
+                        .warn("Appointment {} updated, but notification dispatch failed: {}",
+                                updatedAppointment.getAppointmentNumber(), ex.getMessage());
+            }
 
             AppointmentResponse response =
                     appointmentMapper.toResponse(
@@ -1098,6 +1117,20 @@ public class AppointmentServiceImpl implements AppointmentService {
             );
 
             appointmentRepo.save(appointment);
+
+            try {
+                queueRepo.findByAppointmentId(appointment.getId()).ifPresent(q -> {
+                    if (q.getQueueStatus() != org.proj.entity.QueueEntity.QueueStatus.COMPLETED
+                            && q.getQueueStatus() != org.proj.entity.QueueEntity.QueueStatus.CANCELLED) {
+                        q.setQueueStatus(org.proj.entity.QueueEntity.QueueStatus.CANCELLED);
+                        queueRepo.save(q);
+                    }
+                });
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(AppointmentServiceImpl.class)
+                        .warn("Queue sync failed for cancelled appointment {}: {}",
+                                appointment.getAppointmentNumber(), ex.getMessage());
+            }
 
             notifyAppointmentCancelled(appointment);
             if (appointment.getDoctor() != null && appointment.getAppointmentDate() != null
